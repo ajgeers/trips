@@ -14,16 +14,19 @@ export const TILE_LAYER_CONFIG = {
     }
 };
 
+export const ROUTE_COLOR = '#C0392B';
+
 export const POLYLINE_OPTIONS = {
-    color: 'black',
-    weight: 1
+    color: ROUTE_COLOR,
+    weight: 3
 };
 
-export const ARROW_DECORATOR_CONFIG = {
-    offset: 75,
-    repeat: 150,
-    pixelSize: 8,
-    color: 'black'
+// One arrowhead at the middle of each leg; legs shorter than minLegLength (px) get none
+export const ARROW_CONFIG = {
+    length: 9,
+    width: 8,
+    minLegLength: 60,
+    color: ROUTE_COLOR
 };
 
 export const MARKER_COLORS = {

@@ -1,4 +1,4 @@
-import { createCurvedLine } from './curves.js';
+import { createCurvedLine, CURVE_STEPS } from './curves.js';
 
 export function filterCSV(row, index, columns) {
     if (row.latitude !== '') {
@@ -6,7 +6,9 @@ export function filterCSV(row, index, columns) {
     }
 }
 
-export function getCurvedLine(data) {
+// The original smooth Catmull-Rom route, split into one piece per leg between consecutive
+// distinct stops (used to place one arrow at the middle of each leg)
+export function getRouteLegs(data) {
     let points = [];
     let previousLatitude;
     for (let i = 0; i < data.length; i += 1) {
@@ -16,7 +18,12 @@ export function getCurvedLine(data) {
             previousLatitude = d.latitude;
         }
     }
-    return createCurvedLine(points, 0.5);
+    const curve = createCurvedLine(points, 0.5);
+    const legs = [];
+    for (let i = 0; i < points.length - 1; i++) {
+        legs.push(curve.slice(i * CURVE_STEPS, (i + 1) * CURVE_STEPS + 1));
+    }
+    return legs;
 }
 
 export function processDataToGeoJSON(data) {

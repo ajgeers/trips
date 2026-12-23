@@ -4,13 +4,15 @@ function distance(p1, p2) {
     return Math.sqrt(dx * dx + dy * dy);
 }
 
+export const CURVE_STEPS = 20;
+
 // Centripetal Catmull-Rom spline prevents overshooting by using distance-based parameterization
 // alpha: 0 = uniform, 0.5 = centripetal, 1.0 = chordal
 export function createCurvedLine(points, alpha = 1.0) {
     if (points.length < 2) return points;
 
     let curvePoints = [];
-    let steps = 20;
+    let steps = CURVE_STEPS;
 
     for (let i = 0; i < points.length - 1; i++) {
         let p0 = i > 0 ? points[i - 1] : points[i];

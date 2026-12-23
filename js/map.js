@@ -1,5 +1,5 @@
-import { MAP_CONFIG, TILE_LAYER_CONFIG, POLYLINE_OPTIONS, ARROW_DECORATOR_CONFIG } from './config.js';
-import { filterCSV, getCurvedLine, processDataToGeoJSON, splitFeaturesByAccommodation } from './data-utils.js';
+import { MAP_CONFIG, TILE_LAYER_CONFIG, POLYLINE_OPTIONS, ARROW_CONFIG } from './config.js';
+import { filterCSV, getRouteLegs, processDataToGeoJSON, splitFeaturesByAccommodation } from './data-utils.js';
 import { createPopupContent, createMarker } from './markers.js';
 
 let map = L.map('map', MAP_CONFIG);
@@ -13,6 +13,7 @@ let polylineLayer;
 let decoratorLayer;
 let nonAccommodationLayer;
 let accommodationLayer;
+let arrows = [];
 
 tripSelector.addEventListener('change', function() {
     const selectedTrip = tripSelector.value;
@@ -23,35 +24,65 @@ showSightsCheckbox.addEventListener('change', function() {
     renderMap();
 });
 
+map.on('zoomend', updateArrowVisibility);
+
 function clearMapLayers() {
     if (polylineLayer) map.removeLayer(polylineLayer);
     if (decoratorLayer) map.removeLayer(decoratorLayer);
     if (nonAccommodationLayer) map.removeLayer(nonAccommodationLayer);
     if (accommodationLayer) map.removeLayer(accommodationLayer);
+    arrows = [];
 }
 
-function createArrowDecorator(polyline) {
-    return L.polylineDecorator(polyline, {
-        patterns: [
-            {
-                offset: ARROW_DECORATOR_CONFIG.offset,
-                repeat: ARROW_DECORATOR_CONFIG.repeat,
-                symbol: L.Symbol.arrowHead({
-                    pixelSize: ARROW_DECORATOR_CONFIG.pixelSize,
-                    pathOptions: {
-                        fillOpacity: 1,
-                        weight: 0,
-                        color: ARROW_DECORATOR_CONFIG.color
-                    }
-                })
-            }
-        ]
+// A small triangle at the midpoint of a leg, rotated to the direction of travel there.
+// Mercator angles don't change with zoom, so the rotation is computed once.
+function createMidpointArrow(leg) {
+    const proj = L.Projection.SphericalMercator;
+    const mid = Math.floor(leg.length / 2);
+    const before = proj.project(L.latLng(leg[mid - 1]));
+    const after = proj.project(L.latLng(leg[mid + 1]));
+    // Screen y points down, projected y points up
+    const angle = Math.atan2(-(after.y - before.y), after.x - before.x) * 180 / Math.PI;
+
+    const { length, width, color } = ARROW_CONFIG;
+    const svg = `<svg width="${length}" height="${width}" viewBox="0 0 ${length} ${width}"
+        style="transform: rotate(${angle}deg); display: block;">
+        <polygon points="0,0 ${length},${width / 2} 0,${width}" fill="${color}"/></svg>`;
+
+    return L.marker(leg[mid], {
+        icon: L.divIcon({
+            className: 'route-arrow',
+            html: svg,
+            iconSize: [length, width],
+            iconAnchor: [length / 2, width / 2]
+        }),
+        interactive: false,
+        keyboard: false
+    });
+}
+
+function legPixelLength(leg) {
+    const a = map.latLngToLayerPoint(leg[0]);
+    const b = map.latLngToLayerPoint(leg[leg.length - 1]);
+    return a.distanceTo(b);
+}
+
+function updateArrowVisibility() {
+    arrows.forEach(({ marker, leg }) => {
+        const el = marker.getElement();
+        if (el) el.style.visibility = legPixelLength(leg) >= ARROW_CONFIG.minLegLength ? '' : 'hidden';
     });
 }
 
 function drawPolyline(data) {
-    polylineLayer = L.polyline(getCurvedLine(data), POLYLINE_OPTIONS).addTo(map);
-    decoratorLayer = createArrowDecorator(polylineLayer).addTo(map);
+    const routeLegs = getRouteLegs(data);
+    polylineLayer = L.polyline(routeLegs, POLYLINE_OPTIONS).addTo(map);
+    decoratorLayer = L.layerGroup().addTo(map);
+    arrows = routeLegs.map(leg => {
+        const marker = createMidpointArrow(leg);
+        decoratorLayer.addLayer(marker);
+        return { marker, leg };
+    });
 }
 
 function drawMarkers(geojson) {
@@ -88,6 +119,7 @@ function renderMap() {
     const pointsGeojson = processDataToGeoJSON(dataToShow);
     drawMarkers(pointsGeojson);
     fitMapBounds(pointsGeojson);
+    updateArrowVisibility();
 }
 
 function loadTripData(url) {
