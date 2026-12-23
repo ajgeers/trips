@@ -27,6 +27,10 @@ export const ARROW_DECORATOR_CONFIG = {
 };
 
 export const MARKER_COLORS = {
-    accommodation: '#D9534F',
-    other: '#FFA94D'
+    accommodation: 'black',
+    other: 'white'
 };
+
+// Visible dot size, and the larger invisible circle that receives clicks/taps
+export const MARKER_RADIUS = 5;
+export const MARKER_HIT_RADIUS = 8;

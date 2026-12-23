@@ -1,4 +1,4 @@
-import { MARKER_COLORS } from './config.js';
+import { MARKER_COLORS, MARKER_RADIUS, MARKER_HIT_RADIUS } from './config.js';
 
 function formatDateRange(dates) {
     if (!dates || dates.length === 0) return '';
@@ -83,12 +83,20 @@ export function createPopupContent(feature, layer) {
 
 export function createMarker(feature, latlng) {
     const isAccommodation = feature.properties.type === 'accommodation';
-    return L.circleMarker(latlng, {
-        radius: 8,
+    // Transparent larger circle keeps the touch target size; the small dot on top is visual only
+    const hitArea = L.circleMarker(latlng, {
+        radius: MARKER_HIT_RADIUS,
+        stroke: false,
+        fillOpacity: 0
+    });
+    const dot = L.circleMarker(latlng, {
+        radius: MARKER_RADIUS,
         fillColor: isAccommodation ? MARKER_COLORS.accommodation : MARKER_COLORS.other,
-        color: "#fff",
+        color: isAccommodation ? MARKER_COLORS.other : MARKER_COLORS.accommodation,
         weight: 1,
         opacity: 1,
-        fillOpacity: 1
+        fillOpacity: 1,
+        interactive: false
     });
+    return L.featureGroup([hitArea, dot]);
 }
