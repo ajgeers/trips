@@ -27,7 +27,10 @@ showSightsCheckbox.addEventListener('change', function() {
     renderMap();
 });
 
-map.on('zoomend', () => { updateArrowVisibility(); resolveLabelCollisions(); });
+map.on('zoomend', updateArrowVisibility);
+// moveend fires after both panning and zooming. Labels off-screen are hidden, so placement
+// has to rerun when panning reveals them.
+map.on('moveend', resolveLabelCollisions);
 window.addEventListener('resize', resolveLabelCollisions);
 if (document.fonts) document.fonts.ready.then(resolveLabelCollisions);
 
