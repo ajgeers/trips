@@ -1,4 +1,4 @@
-import { MAP_CONFIG, TILE_LAYER_CONFIG, POLYLINE_OPTIONS, ARROW_CONFIG } from './config.js';
+import { MAP_CONFIG, TILE_LAYER_CONFIG, POLYLINE_OPTIONS, ARROW_CONFIG, MARKER_RADIUS } from './config.js';
 import { filterCSV, getRouteLegs, processDataToGeoJSON, splitFeaturesByAccommodation } from './data-utils.js';
 import { createPopupContent, createMarker } from './markers.js';
 
@@ -13,6 +13,9 @@ let polylineLayer;
 let decoratorLayer;
 let nonAccommodationLayer;
 let accommodationLayer;
+let labelLayer;
+let labelElements = [];
+let routeLegs = [];
 let arrows = [];
 
 tripSelector.addEventListener('change', function() {
@@ -24,13 +27,18 @@ showSightsCheckbox.addEventListener('change', function() {
     renderMap();
 });
 
-map.on('zoomend', updateArrowVisibility);
+map.on('zoomend', () => { updateArrowVisibility(); resolveLabelCollisions(); });
+window.addEventListener('resize', resolveLabelCollisions);
+if (document.fonts) document.fonts.ready.then(resolveLabelCollisions);
 
 function clearMapLayers() {
     if (polylineLayer) map.removeLayer(polylineLayer);
     if (decoratorLayer) map.removeLayer(decoratorLayer);
     if (nonAccommodationLayer) map.removeLayer(nonAccommodationLayer);
     if (accommodationLayer) map.removeLayer(accommodationLayer);
+    if (labelLayer) map.removeLayer(labelLayer);
+    labelElements = [];
+    routeLegs = [];
     arrows = [];
 }
 
@@ -75,7 +83,7 @@ function updateArrowVisibility() {
 }
 
 function drawPolyline(data) {
-    const routeLegs = getRouteLegs(data);
+    routeLegs = getRouteLegs(data);
     polylineLayer = L.polyline(routeLegs, POLYLINE_OPTIONS).addTo(map);
     decoratorLayer = L.layerGroup().addTo(map);
     arrows = routeLegs.map(leg => {
@@ -102,6 +110,94 @@ function drawMarkers(geojson) {
     }).addTo(map);
 }
 
+// One placename label per overnight location (features are already grouped by coordinates)
+function drawLabels(geojson) {
+    const { accommodation } = splitFeaturesByAccommodation(geojson);
+    labelLayer = L.layerGroup().addTo(map);
+
+    accommodation.forEach(feature => {
+        const [lng, lat] = feature.geometry.coordinates;
+        const label = document.createElement('div');
+        label.className = 'place-label';
+        label.style.setProperty('--offset', `${MARKER_RADIUS + 5}px`);
+        label.textContent = feature.properties.placename;
+
+        const anchor = L.marker([lat, lng], {
+            icon: L.divIcon({ className: 'place-label-anchor', iconSize: [0, 0], html: label }),
+            interactive: false,
+            keyboard: false
+        });
+        labelLayer.addLayer(anchor);
+        labelElements.push({ anchor, latlng: L.latLng(lat, lng) });
+    });
+
+    resolveLabelCollisions();
+}
+
+const LABEL_POSITIONS = ['right', 'left', 'above', 'below'];
+
+function rectsOverlap(a, b, pad = 1) {
+    return !(a.right + pad < b.left || b.right + pad < a.left ||
+             a.bottom + pad < b.top || b.bottom + pad < a.top);
+}
+
+// Try right, left, above, below for each label; hide it only if every position overlaps
+// another label or dot. Hidden labels reappear when zooming in.
+function resolveLabelCollisions() {
+    if (labelElements.length === 0) return;
+    const mapRect = map.getContainer().getBoundingClientRect();
+    const placed = [];
+    // Sampled points along the route, so labels prefer a side that keeps them off the line
+    const routePoints = routeLegs.flat().map(ll => {
+        const p = map.latLngToContainerPoint(ll);
+        return { x: mapRect.left + p.x, y: mapRect.top + p.y };
+    });
+    const hitsRoute = rect => routePoints.some(p =>
+        p.x > rect.left - 2 && p.x < rect.right + 2 && p.y > rect.top - 2 && p.y < rect.bottom + 2);
+
+    const dots = labelElements.map(l => {
+        const p = map.latLngToContainerPoint(l.latlng);
+        return {
+            left: mapRect.left + p.x - MARKER_RADIUS, right: mapRect.left + p.x + MARKER_RADIUS,
+            top: mapRect.top + p.y - MARKER_RADIUS, bottom: mapRect.top + p.y + MARKER_RADIUS
+        };
+    });
+
+    labelElements.forEach((label, i) => {
+        const iconEl = label.anchor.getElement();
+        const el = iconEl && iconEl.firstElementChild;
+        if (!el) return;
+        el.classList.remove('hidden');
+
+        // First choice: a position clear of labels, dots and the route.
+        // Fallback: a position that only crosses the route.
+        let fallback = null;
+        const fits = LABEL_POSITIONS.some(position => {
+            LABEL_POSITIONS.forEach(p => el.classList.toggle(p, p === position));
+            const rect = el.getBoundingClientRect();
+            const offscreen = rect.left < mapRect.left || rect.right > mapRect.right ||
+                              rect.top < mapRect.top || rect.bottom > mapRect.bottom;
+            const overlaps = placed.some(r => rectsOverlap(rect, r)) ||
+                             dots.some((d, j) => j !== i && rectsOverlap(rect, d, 0));
+            if (offscreen || overlaps) return false;
+            if (hitsRoute(rect)) {
+                if (!fallback) fallback = { position, rect };
+                return false;
+            }
+            placed.push(rect);
+            return true;
+        });
+
+        if (!fits && fallback) {
+            LABEL_POSITIONS.forEach(p => el.classList.toggle(p, p === fallback.position));
+            placed.push(fallback.rect);
+        } else if (!fits) {
+            LABEL_POSITIONS.forEach(p => el.classList.toggle(p, p === 'right'));
+            el.classList.add('hidden');
+        }
+    });
+}
+
 function fitMapBounds(geojson) {
     let bounds = L.geoJSON(geojson).getBounds();
     map.fitBounds(bounds);
@@ -120,6 +216,7 @@ function renderMap() {
     drawMarkers(pointsGeojson);
     fitMapBounds(pointsGeojson);
     updateArrowVisibility();
+    drawLabels(pointsGeojson);
 }
 
 function loadTripData(url) {

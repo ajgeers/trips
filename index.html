@@ -99,6 +99,53 @@
                 background: none;
                 border: 0;
             }
+
+            /* Placename labels */
+            .place-label-anchor {
+                background: none;
+                border: 0;
+            }
+
+            .place-label {
+                position: absolute;
+                top: 0;
+                left: var(--offset);
+                transform: translateY(-50%);
+                font-family: 'Libre Franklin', 'Helvetica Neue', Arial, sans-serif;
+                font-size: 14px;
+                font-weight: 600;
+                color: #121212;
+                white-space: nowrap;
+                pointer-events: none;
+                text-shadow:
+                    0 0 3px #fff, 0 0 3px #fff, 0 0 4px #fff, 0 0 4px #fff,
+                    1.5px 1.5px 0 #fff, -1.5px -1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px 1.5px 0 #fff,
+                    0 1.5px 0 #fff, 0 -1.5px 0 #fff, 1.5px 0 0 #fff, -1.5px 0 0 #fff;
+            }
+
+            .place-label.left {
+                left: auto;
+                right: var(--offset);
+            }
+
+            .place-label.above,
+            .place-label.below {
+                left: 0;
+                transform: translateX(-50%);
+            }
+
+            .place-label.above {
+                top: auto;
+                bottom: var(--offset);
+            }
+
+            .place-label.below {
+                top: var(--offset);
+            }
+
+            .place-label.hidden {
+                visibility: hidden;
+            }
         </style>
 
     </head>
